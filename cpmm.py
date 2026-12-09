@@ -195,7 +195,8 @@ def file_version(path: Path) -> str | None:
     if os.name != "nt" or not path.exists():
         return None
     try:
-        ver = ctypes.windll.version
+        # Full system path: loading "version" by name would prefer a version.dll in the app's own folder.
+        ver = ctypes.WinDLL(str(Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "version.dll"))
         ver.GetFileVersionInfoSizeW.argtypes = [ctypes.c_wchar_p, ctypes.c_void_p]
         ver.GetFileVersionInfoW.argtypes = [ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p]
         ver.VerQueryValueW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p,
@@ -221,11 +222,19 @@ def file_version(path: Path) -> str | None:
     return None
 
 
+def open_folder(p: Path):
+    """Open a folder in Explorer. Never a file: os.startfile would run an .exe."""
+    p = Path(p)
+    if p.is_dir() and not _is_link(p):
+        os.startfile(str(p))
+
+
 def game_running() -> bool:
     if os.name != "nt":
         return False
     try:
-        out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq Cyberpunk2077.exe", "/NH"],
+        tasklist = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "tasklist.exe"
+        out = subprocess.run([str(tasklist), "/FI", "IMAGENAME eq Cyberpunk2077.exe", "/NH"],
                              capture_output=True, text=True, creationflags=NO_WINDOW, timeout=15).stdout
         return "cyberpunk2077.exe" in out.lower()
     except Exception:
@@ -250,32 +259,84 @@ def detect_game_dir() -> Path | None:
 # --------------------------------------------------------------------------- extraction / layout
 
 def find_7z() -> str | None:
-    for p in (shutil.which("7z"), r"C:\Program Files\7-Zip\7z.exe", r"C:\Program Files (x86)\7-Zip\7z.exe"):
-        if p and Path(p).exists():
+    # Fixed install locations only: never PATH or the current folder, where a fake 7z.exe could sit.
+    for p in (r"C:\Program Files\7-Zip\7z.exe", r"C:\Program Files (x86)\7-Zip\7z.exe"):
+        if Path(p).is_file():
             return p
     return None
 
 
+FILE_ATTRIBUTE_REPARSE_POINT = 0x400
+
+
+def _is_link(p: Path) -> bool:
+    """Symlink, junction or other reparse point (all of them can point outside the mod)."""
+    try:
+        st = os.lstat(p)
+    except OSError:
+        return True
+    return stat.S_ISLNK(st.st_mode) or bool(getattr(st, "st_file_attributes", 0) & FILE_ATTRIBUTE_REPARSE_POINT)
+
+
+def check_no_links(base: Path):
+    """Refuse a mod that contains links. Real mods never need them, and they can redirect writes or copies."""
+    for dirpath, dirnames, filenames in os.walk(base, followlinks=False):
+        for n in dirnames + filenames:
+            p = Path(dirpath) / n
+            if _is_link(p):
+                raise ModError(f"Refused for safety: the mod contains a link ({p.relative_to(base)}). "
+                               "Mods never need links, and they can be used to reach files outside the mod.")
+
+
+def _precheck_7z(seven: str, archive: Path):
+    """List the archive first and refuse links, absolute paths and '..' before 7-Zip writes anything."""
+    r = subprocess.run([seven, "l", "-slt", "-ba", "--", str(archive)], capture_output=True, text=True,
+                       errors="replace", creationflags=NO_WINDOW)
+    if r.returncode != 0:
+        raise ModError(f"Couldn't read {archive.name}:\n{(r.stderr or r.stdout).strip()[-800:]}")
+    for line in r.stdout.splitlines():
+        key, _, val = line.partition(" = ")
+        val = val.strip()
+        if key == "Path" and val:
+            norm_rel(val)  # raises on '..', drive letters, absolute paths
+        elif key in ("Symbolic Link", "Hard Link", "Link") and val:
+            raise ModError(f"Refused for safety: {archive.name} contains a link ({val}).")
+        elif key == "Attributes" and re.search(r"(^|\s)-?l[r-][w-][x-]", val):
+            raise ModError(f"Refused for safety: {archive.name} contains a link.")
+
+
 def extract_archive(archive: Path, dest: Path):
+    archive = Path(archive).resolve()  # absolute, so the name can never be read as a command-line option
     dest.mkdir(parents=True, exist_ok=True)
     if zipfile.is_zipfile(archive):
+        # Python's zip extractor never creates links and strips '..' / absolute paths.
         with zipfile.ZipFile(archive) as z:
             for info in z.infolist():
                 norm_rel(info.filename)  # refuse path tricks up front
             z.extractall(dest)
-        return
-    seven = find_7z()
-    if seven:
-        cmd = [seven, "x", "-y", "-bd", f"-o{dest}", str(archive)]
     else:
+        # Windows' own tar (libarchive) refuses '..', absolute paths and writing through links by default,
+        # so it goes first. 7-Zip is only a fallback for archives tar can't read, after a safety listing.
         tar = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "tar.exe"
-        if not tar.exists():
-            raise ModError("Can't open this kind of archive. Install 7-Zip (7-zip.org), "
-                           "or extract the mod yourself and use 'Install from folder'.")
-        cmd = [str(tar), "-xf", str(archive), "-C", str(dest)]
-    r = subprocess.run(cmd, capture_output=True, text=True, creationflags=NO_WINDOW)
-    if r.returncode != 0:
-        raise ModError(f"Couldn't extract {archive.name}:\n{(r.stderr or r.stdout).strip()[-800:]}")
+        err = ""
+        ok = False
+        if tar.is_file():
+            r = subprocess.run([str(tar), "-xf", str(archive), "-C", str(dest)], capture_output=True, text=True,
+                               errors="replace", creationflags=NO_WINDOW)
+            ok, err = r.returncode == 0, (r.stderr or r.stdout)
+        if not ok:
+            seven = find_7z()
+            if not seven:
+                raise ModError(f"Couldn't extract {archive.name}:\n{err.strip()[-800:]}\n\nInstalling 7-Zip "
+                               "(7-zip.org) may help, or extract it yourself and use 'Install from folder'.")
+            rmtree(dest)
+            dest.mkdir(parents=True)
+            _precheck_7z(seven, archive)
+            r = subprocess.run([seven, "x", "-y", "-bd", f"-o{dest}", "--", str(archive)], capture_output=True,
+                               text=True, errors="replace", creationflags=NO_WINDOW)
+            if r.returncode != 0:
+                raise ModError(f"Couldn't extract {archive.name}:\n{(r.stderr or r.stdout).strip()[-800:]}")
+    check_no_links(dest)
 
 
 @dataclass
@@ -555,6 +616,7 @@ class ModManager:
             work = Path(tempfile.mkdtemp(prefix="install-", dir=self.tmp))
             try:
                 if source.is_dir():
+                    check_no_links(source)
                     base, move = source, False
                 else:
                     base, move = work / "x", True
@@ -1059,7 +1121,7 @@ def run_gui(game_arg: str | None, data_dir: Path):
             b = ttk.Button(hdr, text="Change\u2026", command=self.change_game)
             b.pack(side="left")
             self.buttons.append(b)
-            ttk.Button(hdr, text="Open", command=lambda: os.startfile(self.mm.game)).pack(side="left", padx=4)
+            ttk.Button(hdr, text="Open", command=lambda: open_folder(self.mm.game)).pack(side="left", padx=4)
             self.ver_var = tk.StringVar()
             ttk.Label(hdr, textvariable=self.ver_var, font=("Segoe UI", 10, "bold")).pack(side="right")
 
@@ -1476,7 +1538,7 @@ def run_gui(game_arg: str | None, data_dir: Path):
             win = tk.Toplevel(root)
             win.title(f"{name} - files")
             win.geometry("720x420")
-            ttk.Button(win, text=label, command=lambda: os.startfile(folder)).pack(anchor="w", padx=8, pady=6)
+            ttk.Button(win, text=label, command=lambda: open_folder(folder)).pack(anchor="w", padx=8, pady=6)
             t = tk.Text(win, wrap="none", font=("Consolas", 9))
             t.pack(fill="both", expand=True, padx=8, pady=(0, 8))
             t.insert("end", "\n".join(files))
