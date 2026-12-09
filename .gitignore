@@ -1,0 +1,13 @@
+# personal data the app creates next to itself
+config.json
+state.json
+staging/
+backups/
+tmp/
+
+# build output
+__pycache__/
+build/
+dist/
+*.spec
+*.exe
