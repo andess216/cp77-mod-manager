@@ -1,6 +1,6 @@
 # CP77 Mod Manager
 
-A small, single-file mod manager for **Cyberpunk 2077** on Windows. It installs mods, switches them on and off cleanly, and tells you *why* your mods stopped working by reading the mod frameworks' own logs.
+A small, single-file mod manager for **Cyberpunk 2077** on Windows. It installs mods, switches them on and off cleanly, and tells you *why* your mods stopped working by reading the mod frameworks' own logs. This Mod Manager was just something I needed for a modded playthrough of Cyberpunk, it is not designed to run 100+ mod setups, just the mods I use as you can tell by the features.
 
 ## Features
 
@@ -19,17 +19,17 @@ A small, single-file mod manager for **Cyberpunk 2077** on Windows. It installs 
 
 ## Download
 
-Get `CP77 Mod Manager.exe` from the [Releases](../../releases) page, put it in its own folder, and run it. It doesn't need Python. It keeps its data (settings, mod copies, backups) in the same folder as the `.exe`.
+Get `CP77 Mod Manager.exe` from the [Releases](../../releases) page, put it in its own folder, and run it. Should run normally.
 
 ## Usage
 
 1. Start the app. It finds the game automatically (Steam, GOG, Epic), or asks for the folder.
-2. **Install from file…** → pick a mod download. It's installed and enabled.
+2. **Install from file…** → pick a mod download (ZIP) It is then installed and enabled.
 3. Double-click a mod to enable/disable it.
 4. Blue rows are installed by hand. Double-click one, or use **Take over…**, so the manager can switch it on and off.
 5. **Health check** tab → **Run check** after a launch if something isn't working.
 
-Close the game before changing mods. The app refuses to change anything while the game is running.
+Close the game before changing mods. The app locks while the game is running.
 
 ## How it works
 
@@ -63,4 +63,4 @@ pyinstaller --onefile --windowed --name "CP77 Mod Manager" --icon cpmm.ico --add
 
 ## Disclaimer
 
-Unofficial fan tool, not affiliated with CD PROJEKT RED. Back up your saves.
+Unofficial fan tool, not affiliated with CD PROJEKT RED. Back up your saves. USE AT YOUR OWN DISCRETION.
