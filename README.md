@@ -1,6 +1,6 @@
 # CP77 Mod Manager
 
-A small, single-file mod manager for **Cyberpunk 2077** on Windows. It installs mods, switches them on and off cleanly, and tells you *why* your mods stopped working by reading the mod frameworks' own logs. This Mod Manager was just something I needed for a modded playthrough of Cyberpunk, it is not designed to run 100+ mod setups, just the mods I use as you can tell by the features.
+A small, single-file mod manager for **Cyberpunk 2077** on Windows. It installs mods, switches them on and off cleanly, and tells you *why* your mods stopped working by reading the mod frameworks' own logs. This Mod Manager was just something I needed for a modded playthrough of Cyberpunk, it is not designed to run 100+ mod setups, just the mods I use as you can tell by the features. **This code is AI assisted**
 
 ## Features
 
