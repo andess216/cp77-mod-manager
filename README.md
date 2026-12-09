@@ -4,7 +4,7 @@ A small, single-file mod manager for **Cyberpunk 2077** on Windows. It installs 
 
 ## Features
 
-- **Install from a download.** Point it at a Nexus `.zip`, `.7z` or `.rar` (or an extracted folder) and it works out where the files go: game-folder layouts (`archive/`, `r6/`, `red4ext/`, `bin/`, …), loose `.archive` / `.xl` files, redscript `.reds` files, TweakXL `.yaml` / `.tweak` files, and Cyber Engine Tweaks mods (`init.lua`). Readmes and images are skipped.
+- **Install from a download.** Point it at a Manually Downloaded Nexus Mod `.zip`, `.7z` or `.rar` and it works out where the files go: game-folder layouts (`archive/`, `r6/`, `red4ext/`, `bin/`, …), loose `.archive` / `.xl` files, redscript `.reds` files, TweakXL `.yaml` / `.tweak` files, and Cyber Engine Tweaks mods (`init.lua`). Readmes and images are skipped.
 - **Enable / disable / uninstall.** Disabling removes exactly the files that mod added. If a mod overwrote something, the previous file comes back: another mod's copy, or the original game file, which is backed up automatically.
 - **Conflict handling.** If two mods ship the same file, it asks before one overwrites the other, and restores the right file when either is disabled.
 - **Your edits are kept.** If a mod's config file was changed in the game folder, that change is saved into the manager's copy before the mod is disabled.
